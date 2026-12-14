@@ -166,6 +166,19 @@ const expenseRequestBody = {
             uniqueItems: true,
             items: { type: 'string', format: 'uuid' },
           },
+          splits: {
+            type: 'array',
+            description:
+              'Optional custom per-participant share amounts. When omitted, amount is split equally. When provided, must match participantIds and sum to amount.',
+            items: {
+              type: 'object',
+              required: ['memberId', 'shareAmount'],
+              properties: {
+                memberId: { type: 'string', format: 'uuid' },
+                shareAmount: { type: 'number', minimum: 0, example: 600 },
+              },
+            },
+          },
           notes: { type: 'string', maxLength: 500, nullable: true, example: 'Indivisible 3-way split' },
         },
       },

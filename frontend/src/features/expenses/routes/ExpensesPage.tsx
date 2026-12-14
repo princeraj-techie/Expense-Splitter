@@ -314,7 +314,12 @@ export const ExpensesPage = () => {
                           {formatCurrency(expense.amount)}
                         </Typography>
                         <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                          ~{formatCurrency(expense.amount / Math.max(1, expense.participantCount))}/ea
+                          {expense.participants.length > 1 &&
+                          Math.max(...expense.participants.map((p) => p.shareAmount)) -
+                            Math.min(...expense.participants.map((p) => p.shareAmount)) >
+                            0.02
+                            ? 'Custom split'
+                            : `~${formatCurrency(expense.amount / Math.max(1, expense.participantCount))}/ea`}
                         </Typography>
                       </TableCell>
                       <TableCell align="right">

@@ -3,7 +3,12 @@ import { Prisma } from '@prisma/client';
 import prisma from '../../config/prisma';
 import { ApiError } from '../../common/utils/ApiError';
 import { cacheService } from '../../common/cache/cache.service';
-import { calculateEqualSplit, toCents } from '../settlement/settlement.calculator';
+import { calculateEqualSplit, fromCents, toCents } from '../settlement/settlement.calculator';
+
+export interface ExpenseSplitInput {
+  memberId: string;
+  shareAmount: number;
+}
 
 export interface ExpensePayload {
   title: string;
@@ -12,6 +17,7 @@ export interface ExpensePayload {
   expenseDate: Date | string;
   paidById: string;
   participantIds: string[];
+  splits?: ExpenseSplitInput[];
   notes?: string | null;
 }
 
@@ -206,6 +212,47 @@ export const getExpenseById = async (userId: string, expenseId: string) => {
   return serializeExpense(expense);
 };
 
+function resolveExpenseSplits(
+  amountCents: number,
+  participantIds: string[],
+  customSplits?: ExpenseSplitInput[],
+) {
+  if (!customSplits || customSplits.length === 0) {
+    return calculateEqualSplit(amountCents / 100, participantIds);
+  }
+
+  const participantSet = new Set(participantIds);
+  const splitMemberSet = new Set(customSplits.map((s) => s.memberId));
+
+  if (
+    splitMemberSet.size !== customSplits.length ||
+    splitMemberSet.size !== participantSet.size ||
+    !customSplits.every((s) => participantSet.has(s.memberId))
+  ) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'expense.SPLIT_PARTICIPANTS_MISMATCH');
+  }
+
+  let sumCents = 0;
+  const resolved = customSplits.map((split) => {
+    const shareCents = toCents(split.shareAmount);
+    if (shareCents < 0) {
+      throw new ApiError(httpStatus.BAD_REQUEST, 'expense.INVALID_SPLIT_AMOUNT');
+    }
+    sumCents += shareCents;
+    return {
+      memberId: split.memberId,
+      shareCents,
+      shareAmount: fromCents(shareCents),
+    };
+  });
+
+  if (sumCents !== amountCents) {
+    throw new ApiError(httpStatus.BAD_REQUEST, 'expense.SPLIT_SUM_MISMATCH');
+  }
+
+  return resolved;
+}
+
 export const createExpense = async (userId: string, payload: ExpensePayload) => {
   const amountCents = toCents(payload.amount);
   if (amountCents <= 0) {
@@ -215,7 +262,7 @@ export const createExpense = async (userId: string, payload: ExpensePayload) => 
   const expenseDate = normalizeDateOnly(payload.expenseDate);
   await validateExpenseMembersOwnership(userId, payload.paidById, payload.participantIds);
 
-  const splits = calculateEqualSplit(amountCents / 100, payload.participantIds);
+  const splits = resolveExpenseSplits(amountCents, payload.participantIds, payload.splits);
 
   const created = await prisma.$transaction(async (tx) => {
     return tx.expense.create({
@@ -264,7 +311,7 @@ export const updateExpense = async (
   const expenseDate = normalizeDateOnly(payload.expenseDate);
   await validateExpenseMembersOwnership(userId, payload.paidById, payload.participantIds);
 
-  const splits = calculateEqualSplit(amountCents / 100, payload.participantIds);
+  const splits = resolveExpenseSplits(amountCents, payload.participantIds, payload.splits);
 
   const updated = await prisma.$transaction(async (tx) => {
     await tx.expenseMember.deleteMany({

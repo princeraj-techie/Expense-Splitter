@@ -37,6 +37,11 @@ export interface Expense {
   updatedAt: string;
 }
 
+export interface ExpenseSplitInputDTO {
+  memberId: string;
+  shareAmount: number;
+}
+
 export interface ExpensePayloadDTO {
   title: string;
   amount: number;
@@ -44,6 +49,7 @@ export interface ExpensePayloadDTO {
   expenseDate: string;
   paidById: string;
   participantIds: string[];
+  splits?: ExpenseSplitInputDTO[];
   notes?: string | null;
 }
 

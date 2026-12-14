@@ -26,7 +26,16 @@ import {
   Typography,
 } from '@mui/material';
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
-import { formatCurrency, getInitials, previewEqualSplit } from '@/lib/format';
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
+import {
+  distributeCentsEqually,
+  formatCurrency,
+  fromCents,
+  getInitials,
+  rebalanceSplitsAfterEdit,
+  syncSplitsWithAmountAndParticipants,
+  toCents,
+} from '@/lib/format';
 import { useMembers } from '@/features/members';
 import { EXPENSE_CATEGORIES, Expense } from '../types';
 import { useCreateExpense, useUpdateExpense } from '../api/expensesApi';
@@ -86,7 +95,21 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
     },
   });
 
+  const [sharesCents, setSharesCents] = React.useState<Record<string, number>>({});
+  const [shareInputs, setShareInputs] = React.useState<Record<string, string>>({});
+  const [pinnedOrder, setPinnedOrder] = React.useState<string[]>([]);
+  const [splitError, setSplitError] = React.useState<string | null>(null);
+
   const wasOpenRef = React.useRef(false);
+  const lastSyncKeyRef = React.useRef<string>('');
+
+  const formatShareMapToInputs = React.useCallback((map: Record<string, number>) => {
+    const inputs: Record<string, string> = {};
+    for (const [id, cents] of Object.entries(map)) {
+      inputs[id] = fromCents(cents).toFixed(2);
+    }
+    return inputs;
+  }, []);
 
   React.useEffect(() => {
     const justOpened = open && !wasOpenRef.current;
@@ -94,40 +117,189 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
 
     if (!open || !justOpened) return;
 
+    setSplitError(null);
+
     if (expense) {
+      const pIds = expense.participants.map((p) => p.memberId);
+      const totalCents = toCents(expense.amount);
+      const loadedShares: Record<string, number> = {};
+      for (const p of expense.participants) {
+        loadedShares[p.memberId] = toCents(p.shareAmount);
+      }
+
+      const equalMap = distributeCentsEqually(totalCents, pIds);
+      const isEqual = pIds.every((id) => equalMap.get(id) === loadedShares[id]);
+
+      lastSyncKeyRef.current = `${totalCents}|${pIds.join(',')}`;
+      setSharesCents(loadedShares);
+      setShareInputs(formatShareMapToInputs(loadedShares));
+      setPinnedOrder(isEqual ? [] : pIds);
+
       reset({
         title: expense.title,
         amount: expense.amount,
         category: expense.category,
         expenseDate: expense.expenseDate,
         paidById: expense.paidById,
-        participantIds: expense.participants.map((p) => p.memberId),
+        participantIds: pIds,
         notes: expense.notes ?? '',
       });
     } else {
+      const defaultPIds = members.map((m) => m.id);
+      lastSyncKeyRef.current = `0|${defaultPIds.join(',')}`;
+      setSharesCents({});
+      setShareInputs({});
+      setPinnedOrder([]);
+
       reset({
         title: '',
         amount: undefined as unknown as number,
         category: EXPENSE_CATEGORIES[0],
         expenseDate: todayIso,
         paidById: members[0]?.id ?? '',
-        participantIds: members.map((m) => m.id),
+        participantIds: defaultPIds,
         notes: '',
       });
     }
-  }, [open, expense, members, reset, todayIso]);
+  }, [open, expense, members, reset, todayIso, formatShareMapToInputs]);
 
   const watchedAmount = Number(watch('amount') || 0);
+  const totalCents = toCents(watchedAmount);
   const rawParticipantIds = watch('participantIds');
   const watchedParticipantIds = React.useMemo(
     () => rawParticipantIds ?? [],
     [rawParticipantIds],
   );
 
-  const splitPreview = React.useMemo(
-    () => previewEqualSplit(watchedAmount, watchedParticipantIds),
-    [watchedAmount, watchedParticipantIds],
+  React.useEffect(() => {
+    if (!open) return;
+    const syncKey = `${totalCents}|${watchedParticipantIds.join(',')}`;
+    if (syncKey === lastSyncKeyRef.current) return;
+    lastSyncKeyRef.current = syncKey;
+
+    if (totalCents <= 0 || watchedParticipantIds.length === 0) {
+      setSharesCents({});
+      setShareInputs({});
+      setPinnedOrder([]);
+      setSplitError(null);
+      return;
+    }
+
+    const synced = syncSplitsWithAmountAndParticipants({
+      totalCents,
+      participantIds: watchedParticipantIds,
+      currentSharesCents: sharesCents,
+      pinnedOrder,
+    });
+    setSharesCents(synced.sharesCents);
+    setShareInputs(formatShareMapToInputs(synced.sharesCents));
+    setPinnedOrder(synced.pinnedOrder);
+    setSplitError(null);
+  }, [open, totalCents, watchedParticipantIds, sharesCents, pinnedOrder, formatShareMapToInputs]);
+
+  const allocatedCents = React.useMemo(
+    () => watchedParticipantIds.reduce((sum, id) => sum + (sharesCents[id] ?? 0), 0),
+    [watchedParticipantIds, sharesCents],
   );
+  const remainingCents = totalCents - allocatedCents;
+
+  const handleShareChange = (memberId: string, rawValue: string) => {
+    setShareInputs((prev) => ({ ...prev, [memberId]: rawValue }));
+
+    if (totalCents <= 0) return;
+
+    if (rawValue.trim() === '') {
+      const result = rebalanceSplitsAfterEdit({
+        totalCents,
+        participantIds: watchedParticipantIds,
+        currentSharesCents: sharesCents,
+        pinnedOrder,
+        editedMemberId: memberId,
+        editedCents: 0,
+      });
+      setSharesCents(result.sharesCents);
+      setPinnedOrder(result.pinnedOrder);
+      setSplitError(null);
+      setShareInputs((prev) => {
+        const next: Record<string, string> = { ...prev, [memberId]: rawValue };
+        for (const id of watchedParticipantIds) {
+          if (id !== memberId) {
+            next[id] = fromCents(result.sharesCents[id] ?? 0).toFixed(2);
+          }
+        }
+        return next;
+      });
+      return;
+    }
+
+    const numeric = Number(rawValue);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      setSplitError('Split amount must be zero or positive');
+      return;
+    }
+
+    const editedCents = toCents(numeric);
+    if (editedCents > totalCents) {
+      setSharesCents((prev) => ({ ...prev, [memberId]: editedCents }));
+      setSplitError(
+        `Individual split cannot exceed total amount (${formatCurrency(fromCents(totalCents))})`,
+      );
+      return;
+    }
+
+    const result = rebalanceSplitsAfterEdit({
+      totalCents,
+      participantIds: watchedParticipantIds,
+      currentSharesCents: sharesCents,
+      pinnedOrder,
+      editedMemberId: memberId,
+      editedCents,
+    });
+
+    setSplitError(null);
+    setSharesCents(result.sharesCents);
+    setPinnedOrder(result.pinnedOrder);
+    setShareInputs((prev) => {
+      const next: Record<string, string> = { ...prev, [memberId]: rawValue };
+      for (const id of watchedParticipantIds) {
+        if (id !== memberId) {
+          next[id] = fromCents(result.sharesCents[id] ?? 0).toFixed(2);
+        }
+      }
+      return next;
+    });
+  };
+
+  const handleShareBlur = (memberId: string) => {
+    const raw = shareInputs[memberId];
+    if (raw === undefined || raw.trim() === '') {
+      setShareInputs((prev) => ({
+        ...prev,
+        [memberId]: fromCents(sharesCents[memberId] ?? 0).toFixed(2),
+      }));
+      return;
+    }
+    const numeric = Number(raw);
+    if (Number.isFinite(numeric) && numeric >= 0 && toCents(numeric) <= totalCents) {
+      setShareInputs((prev) => ({
+        ...prev,
+        [memberId]: fromCents(sharesCents[memberId] ?? 0).toFixed(2),
+      }));
+    }
+  };
+
+  const handleResetEqualSplit = () => {
+    if (totalCents <= 0 || watchedParticipantIds.length === 0) return;
+    const equalMap = distributeCentsEqually(totalCents, watchedParticipantIds);
+    const nextShares: Record<string, number> = {};
+    equalMap.forEach((cents, id) => {
+      nextShares[id] = cents;
+    });
+    setSharesCents(nextShares);
+    setShareInputs(formatShareMapToInputs(nextShares));
+    setPinnedOrder([]);
+    setSplitError(null);
+  };
 
   const toggleParticipant = (memberId: string) => {
     const exists = watchedParticipantIds.includes(memberId);
@@ -152,6 +324,17 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
   const isPending = createExpense.isPending || updateExpense.isPending;
 
   const onSubmit = (values: ExpenseFormValues) => {
+    const submitTotalCents = toCents(values.amount);
+    const submitAllocatedCents = values.participantIds.reduce(
+      (sum, id) => sum + (sharesCents[id] ?? 0),
+      0,
+    );
+
+    if (splitError || submitAllocatedCents !== submitTotalCents) {
+      setSplitError('Individual splits must sum to the total expense amount');
+      return;
+    }
+
     const payload = {
       title: values.title.trim(),
       amount: Number(values.amount.toFixed(2)),
@@ -159,6 +342,10 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
       expenseDate: values.expenseDate,
       paidById: values.paidById,
       participantIds: values.participantIds,
+      splits: values.participantIds.map((memberId) => ({
+        memberId,
+        shareAmount: fromCents(sharesCents[memberId] ?? 0),
+      })),
       notes: values.notes?.trim() ? values.notes.trim() : null,
     };
 
@@ -332,38 +519,131 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
                 )}
               </Box>
 
-              {watchedAmount > 0 && watchedParticipantIds.length > 0 && (
+              {totalCents > 0 && watchedParticipantIds.length > 0 && (
                 <Paper
                   variant="outlined"
                   sx={{
                     p: 2,
                     borderRadius: 3,
                     bgcolor: 'action.hover',
+                    borderColor: splitError || remainingCents !== 0 ? 'error.main' : 'divider',
                   }}
                 >
-                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
-                    <Typography variant="caption" fontWeight={700} color="primary.main">
-                      LIVE EQUAL SPLIT PREVIEW
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" className="tabular-nums">
-                      Total: {formatCurrency(watchedAmount)}
-                    </Typography>
+                  <Stack
+                    direction="row"
+                    justifyContent="space-between"
+                    alignItems="center"
+                    flexWrap="wrap"
+                    gap={1}
+                    sx={{ mb: 1 }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Typography variant="caption" fontWeight={700} color="primary.main">
+                        {pinnedOrder.length > 0 ? 'CUSTOM SPLIT (EDITABLE)' : 'SPLIT BREAKDOWN (EDITABLE)'}
+                      </Typography>
+                      <Chip
+                        size="small"
+                        label={
+                          remainingCents === 0 && !splitError
+                            ? 'Balanced'
+                            : remainingCents > 0
+                              ? `Left: ${formatCurrency(fromCents(remainingCents))}`
+                              : `Over: ${formatCurrency(fromCents(Math.abs(remainingCents)))}`
+                        }
+                        color={remainingCents === 0 && !splitError ? 'success' : 'error'}
+                        variant="outlined"
+                        sx={{ height: 20, fontSize: '0.68rem' }}
+                      />
+                    </Stack>
+
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      {(pinnedOrder.length > 0 || remainingCents !== 0 || splitError) && (
+                        <Button
+                          size="small"
+                          startIcon={<RestartAltRoundedIcon fontSize="small" />}
+                          onClick={handleResetEqualSplit}
+                          sx={{ py: 0, minHeight: 24, fontSize: '0.75rem' }}
+                        >
+                          Reset Equal
+                        </Button>
+                      )}
+                      <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                        Total: {formatCurrency(fromCents(totalCents))}
+                      </Typography>
+                    </Stack>
                   </Stack>
+
                   <Divider sx={{ mb: 1.25 }} />
-                  <Stack spacing={0.75}>
+
+                  <Stack spacing={1}>
                     {watchedParticipantIds.map((pid) => {
                       const member = members.find((m) => m.id === pid);
-                      const share = splitPreview.get(pid) ?? 0;
+                      const isEdited = pinnedOrder.includes(pid);
+                      const isSingle = watchedParticipantIds.length === 1;
                       return (
-                        <Stack key={pid} direction="row" justifyContent="space-between">
-                          <Typography variant="body2">{member?.name}</Typography>
-                          <Typography variant="body2" fontWeight={700} className="tabular-nums">
-                            {formatCurrency(share)}
-                          </Typography>
+                        <Stack
+                          key={pid}
+                          direction="row"
+                          justifyContent="space-between"
+                          alignItems="center"
+                          spacing={1.5}
+                        >
+                          <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
+                            <Avatar
+                              sx={{
+                                width: 24,
+                                height: 24,
+                                bgcolor: member?.avatarColor,
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                              }}
+                            >
+                              {getInitials(member?.name)}
+                            </Avatar>
+                            <Typography variant="body2" noWrap fontWeight={isEdited ? 700 : 500}>
+                              {member?.name}
+                            </Typography>
+                            {isEdited && !isSingle && (
+                              <Chip
+                                size="small"
+                                label="Edited"
+                                color="primary"
+                                variant="outlined"
+                                sx={{ height: 18, fontSize: '0.65rem' }}
+                              />
+                            )}
+                          </Stack>
+
+                          <TextField
+                            size="small"
+                            type="number"
+                            disabled={isSingle}
+                            value={shareInputs[pid] ?? fromCents(sharesCents[pid] ?? 0).toFixed(2)}
+                            onChange={(e) => handleShareChange(pid, e.target.value)}
+                            onBlur={() => handleShareBlur(pid)}
+                            sx={{ width: 132, flexShrink: 0, bgcolor: 'background.paper', borderRadius: 1.5 }}
+                            slotProps={{
+                              input: {
+                                startAdornment: <InputAdornment position="start">₹</InputAdornment>,
+                              },
+                              htmlInput: {
+                                step: '0.01',
+                                min: '0',
+                                max: fromCents(totalCents),
+                                style: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' },
+                              },
+                            }}
+                          />
                         </Stack>
                       );
                     })}
                   </Stack>
+
+                  {splitError && (
+                    <FormHelperText error sx={{ mt: 1 }}>
+                      {splitError}
+                    </FormHelperText>
+                  )}
                 </Paper>
               )}
 

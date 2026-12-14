@@ -210,4 +210,111 @@ describe('Expense Splitter REST API Integration', () => {
     assert.ok(specRes.body.paths['/v1/balances']);
     assert.ok(specRes.body.paths['/v1/settlements']);
   });
+
+  it('supports custom per-person splits and validates split sums and participants', async () => {
+    const email = uniqueEmail('customsplit');
+    const reg = await request(app).post('/v1/auth/register').send({
+      name: 'Custom Split User',
+      email,
+      password: 'password123',
+    });
+    assert.equal(reg.status, 201);
+    const token = reg.body.tokens.access.token;
+
+    const createM = async (name: string) => {
+      const res = await request(app)
+        .post('/v1/members')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ name });
+      assert.equal(res.status, 201);
+      return res.body.member.id as string;
+    };
+
+    const aId = await createM('Alice');
+    const bId = await createM('Bob');
+    const cId = await createM('Charlie');
+
+    // Rejects mismatched split total
+    const badSum = await request(app)
+      .post('/v1/expenses')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Bad Split Sum',
+        amount: 1000,
+        category: 'Food & Dining',
+        expenseDate: '2026-12-14',
+        paidById: aId,
+        participantIds: [aId, bId, cId],
+        splits: [
+          { memberId: aId, shareAmount: 500 },
+          { memberId: bId, shareAmount: 200 },
+          { memberId: cId, shareAmount: 200 },
+        ],
+      });
+    assert.equal(badSum.status, 400);
+
+    // Accepts custom split summing to total and updates balances accurately
+    const created = await request(app)
+      .post('/v1/expenses')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Custom Dinner Split',
+        amount: 1000,
+        category: 'Food & Dining',
+        expenseDate: '2026-12-14',
+        paidById: aId,
+        participantIds: [aId, bId, cId],
+        splits: [
+          { memberId: aId, shareAmount: 200 },
+          { memberId: bId, shareAmount: 500 },
+          { memberId: cId, shareAmount: 300 },
+        ],
+      });
+    assert.equal(created.status, 201);
+
+    const settlements = await request(app)
+      .get('/v1/settlements')
+      .set('Authorization', `Bearer ${token}`);
+    assert.equal(settlements.status, 200);
+    assert.equal(settlements.body.totalTransfers, 2);
+    const byFrom = Object.fromEntries(
+      settlements.body.settlements.map((s: { fromMemberName: string; amount: number }) => [
+        s.fromMemberName,
+        s.amount,
+      ]),
+    );
+    assert.equal(byFrom.Bob, 500);
+    assert.equal(byFrom.Charlie, 300);
+
+    // Update custom split
+    const updated = await request(app)
+      .put(`/v1/expenses/${created.body.expense.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        title: 'Custom Dinner Split (Edited)',
+        amount: 1000,
+        category: 'Food & Dining',
+        expenseDate: '2026-12-14',
+        paidById: aId,
+        participantIds: [aId, bId, cId],
+        splits: [
+          { memberId: aId, shareAmount: 400 },
+          { memberId: bId, shareAmount: 450 },
+          { memberId: cId, shareAmount: 150 },
+        ],
+      });
+    assert.equal(updated.status, 200);
+
+    const settlementsAfter = await request(app)
+      .get('/v1/settlements')
+      .set('Authorization', `Bearer ${token}`);
+    const afterByFrom = Object.fromEntries(
+      settlementsAfter.body.settlements.map((s: { fromMemberName: string; amount: number }) => [
+        s.fromMemberName,
+        s.amount,
+      ]),
+    );
+    assert.equal(afterByFrom.Bob, 450);
+    assert.equal(afterByFrom.Charlie, 150);
+  });
 });

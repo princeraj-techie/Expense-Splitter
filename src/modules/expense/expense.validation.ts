@@ -43,6 +43,19 @@ const expenseBodyFields = {
       'array.unique': 'Participants must be unique',
       'any.required': 'Participants are required',
     }),
+  splits: Joi.array()
+    .items(
+      Joi.object().keys({
+        memberId: Joi.string().uuid().required(),
+        shareAmount: Joi.number().min(0).precision(2).max(999999999.99).required(),
+      }),
+    )
+    .min(1)
+    .unique('memberId')
+    .optional()
+    .messages({
+      'array.unique': 'Split entries must have unique members',
+    }),
   notes: Joi.string().trim().max(500).allow('', null).optional(),
 };
 
