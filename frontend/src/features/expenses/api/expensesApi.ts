@@ -1,7 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { axios } from '@/lib/axios';
 import { invalidateFinanceQueries, queryKeys } from '@/lib/react-query';
-import { toaster } from '@/App';
+import { toaster } from '@/lib/toaster';
 import {
   Expense,
   ExpenseListQuery,

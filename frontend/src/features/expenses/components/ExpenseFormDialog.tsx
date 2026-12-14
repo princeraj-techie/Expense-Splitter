@@ -55,12 +55,15 @@ interface ExpenseFormDialogProps {
 export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogProps) => {
   const isEditing = !!expense;
   const membersQuery = useMembers();
-  const members = membersQuery.data?.members ?? [];
+  const members = React.useMemo(
+    () => membersQuery.data?.members ?? [],
+    [membersQuery.data?.members],
+  );
 
   const createExpense = useCreateExpense();
   const updateExpense = useUpdateExpense();
 
-  const todayIso = new Date().toISOString().split('T')[0];
+  const todayIso = React.useMemo(() => new Date().toISOString().split('T')[0], []);
 
   const {
     register,
@@ -83,8 +86,13 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
     },
   });
 
+  const wasOpenRef = React.useRef(false);
+
   React.useEffect(() => {
-    if (!open) return;
+    const justOpened = open && !wasOpenRef.current;
+    wasOpenRef.current = open;
+
+    if (!open || !justOpened) return;
 
     if (expense) {
       reset({
@@ -110,7 +118,11 @@ export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogP
   }, [open, expense, members, reset, todayIso]);
 
   const watchedAmount = Number(watch('amount') || 0);
-  const watchedParticipantIds = watch('participantIds') ?? [];
+  const rawParticipantIds = watch('participantIds');
+  const watchedParticipantIds = React.useMemo(
+    () => rawParticipantIds ?? [],
+    [rawParticipantIds],
+  );
 
   const splitPreview = React.useMemo(
     () => previewEqualSplit(watchedAmount, watchedParticipantIds),

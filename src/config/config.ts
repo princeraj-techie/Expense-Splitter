@@ -18,6 +18,7 @@ const envVarsSchema = Joi.object()
       .description('days after which refresh tokens expire'),
     FRONTEND_URL: Joi.string().allow('').optional().description('Frontend URL'),
     BACKEND_URL: Joi.string().allow('').optional().description('Backend public base URL'),
+    CORS_ORIGIN: Joi.string().default('*').description('Allowed CORS origins (comma-separated or *)'),
     REDIS_URL: Joi.string().allow('').optional().description('Redis URL'),
     REDIS_HOST: Joi.string().default('127.0.0.1').description('Redis Host'),
     REDIS_PORT: Joi.number().default(6379).description('Redis Port'),
@@ -45,6 +46,7 @@ const config = {
   },
   frontendUrl: envVars.FRONTEND_URL as string | undefined,
   backendUrl: envVars.BACKEND_URL as string | undefined,
+  corsOrigin: envVars.CORS_ORIGIN as string,
   redis: {
     url: envVars.REDIS_URL as string | undefined,
     host: envVars.REDIS_HOST as string,

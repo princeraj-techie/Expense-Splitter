@@ -31,16 +31,16 @@ import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded';
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded';
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded';
 import { useLogout, useUser } from '@/lib/auth';
-import { useThemeMode } from '@/lib/theme';
+import { useThemeMode } from '@/lib/themeContext';
 import { getInitials } from '@/lib/format';
 import { ExpenseFormDialog } from '@/features/expenses';
 
-const DRAWER_WIDTH = 250;
+const DRAWER_WIDTH = 240;
 
 const NAV_ITEMS = [
-  { label: 'Dashboard', path: '/app', icon: <DashboardRoundedIcon /> },
-  { label: 'Expenses', path: '/app/expenses', icon: <ReceiptLongRoundedIcon /> },
-  { label: 'Members', path: '/app/members', icon: <GroupsRoundedIcon /> },
+  { label: 'Dashboard', path: '/app', icon: <DashboardRoundedIcon fontSize="small" /> },
+  { label: 'Expenses', path: '/app/expenses', icon: <ReceiptLongRoundedIcon fontSize="small" /> },
+  { label: 'Members', path: '/app/members', icon: <GroupsRoundedIcon fontSize="small" /> },
 ];
 
 export function AppShell() {
@@ -64,33 +64,50 @@ export function AppShell() {
   };
 
   const drawerContent = (
-    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', p: 2 }}>
-      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ px: 1.5, py: 1, mb: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%', px: 1.75, py: 2 }}>
+      <Stack direction="row" alignItems="center" spacing={1.5} sx={{ px: 1, py: 0.5, mb: 2.5 }}>
         <Box
           sx={{
-            width: 38,
-            height: 38,
-            borderRadius: 2.5,
+            width: 36,
+            height: 36,
+            borderRadius: 2,
             background: 'linear-gradient(135deg, #4F46E5 0%, #0EA5E9 100%)',
             color: '#FFFFFF',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
+            flexShrink: 0,
+            boxShadow: '0 4px 12px rgba(79, 70, 229, 0.28)',
           }}
         >
           <AccountBalanceWalletRoundedIcon fontSize="small" />
         </Box>
-        <Box>
-          <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.1 }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle1" fontWeight={800} sx={{ lineHeight: 1.15 }}>
             SplitFlow
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
             Expense Splitter
           </Typography>
         </Box>
       </Stack>
 
-      <List sx={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <Typography
+        variant="overline"
+        sx={{
+          px: 1.25,
+          mb: 0.75,
+          fontSize: '0.68rem',
+          fontWeight: 700,
+          letterSpacing: '0.08em',
+          color: 'text.disabled',
+          lineHeight: 1.5,
+        }}
+      >
+        Menu
+      </Typography>
+
+      <List disablePadding sx={{ flex: 1 }}>
         {NAV_ITEMS.map((item) => {
           const active =
             item.path === '/app'
@@ -105,20 +122,40 @@ export function AppShell() {
               selected={active}
               onClick={() => setMobileOpen(false)}
               sx={{
-                borderRadius: 2.5,
-                py: 1.2,
+                flexGrow: 0,
+                borderRadius: 2,
+                px: 1.5,
+                py: 1,
+                mb: 0.5,
+                minHeight: 42,
+                transition: 'all 150ms ease',
+                '&:hover': {
+                  bgcolor: 'action.hover',
+                },
                 '&.Mui-selected': {
                   bgcolor: 'primary.main',
                   color: '#FFFFFF',
+                  boxShadow: '0 4px 12px rgba(79, 70, 229, 0.25)',
                   '& .MuiListItemIcon-root': { color: '#FFFFFF' },
                   '&:hover': { bgcolor: 'primary.dark' },
                 },
               }}
             >
-              <ListItemIcon sx={{ minWidth: 38 }}>{item.icon}</ListItemIcon>
+              <ListItemIcon
+                sx={{
+                  minWidth: 32,
+                  color: active ? '#FFFFFF' : 'text.secondary',
+                }}
+              >
+                {item.icon}
+              </ListItemIcon>
               <ListItemText
                 primary={item.label}
-                primaryTypographyProps={{ fontWeight: active ? 700 : 600, fontSize: '0.92rem' }}
+                primaryTypographyProps={{
+                  fontWeight: active ? 700 : 500,
+                  fontSize: '0.875rem',
+                  lineHeight: 1.3,
+                }}
               />
             </ListItemButton>
           );
@@ -127,23 +164,38 @@ export function AppShell() {
 
       <Divider sx={{ my: 1.5 }} />
 
-      <Box
+      <Stack
+        direction="row"
+        alignItems="center"
+        spacing={1.25}
         sx={{
-          p: 1.75,
-          borderRadius: 3,
+          px: 1.25,
+          py: 1,
+          borderRadius: 2.5,
           bgcolor: 'action.hover',
         }}
       >
-        <Typography variant="caption" fontWeight={700} color="text.secondary" display="block">
-          Signed in as
-        </Typography>
-        <Typography variant="body2" fontWeight={700} noWrap>
-          {user.data?.name}
-        </Typography>
-        <Typography variant="caption" color="text.secondary" noWrap display="block">
-          {user.data?.email}
-        </Typography>
-      </Box>
+        <Avatar
+          sx={{
+            width: 32,
+            height: 32,
+            bgcolor: 'primary.main',
+            fontSize: '0.75rem',
+            fontWeight: 700,
+            flexShrink: 0,
+          }}
+        >
+          {getInitials(user.data?.name)}
+        </Avatar>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography variant="body2" fontWeight={700} noWrap sx={{ lineHeight: 1.25 }}>
+            {user.data?.name}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" noWrap display="block" sx={{ lineHeight: 1.25 }}>
+            {user.data?.email}
+          </Typography>
+        </Box>
+      </Stack>
     </Box>
   );
 

@@ -89,7 +89,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"rahul@example.com\",\n  \"password\": \"secret123\"\n}"
+              "raw": "{\n  \"email\": \"splitflow1@yopmail.com\",\n  \"password\": \"Password@123\"\n}"
             },
             "url": "{{baseUrl}}/auth/login"
           }
@@ -103,6 +103,21 @@
         },
         {
           "name": "Refresh Tokens",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json();",
+                  "if (data.tokens && data.tokens.access) {",
+                  "  pm.collectionVariables.set('accessToken', data.tokens.access.token);",
+                  "  pm.collectionVariables.set('refreshToken', data.tokens.refresh.token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "auth": { "type": "noauth" },
             "method": "POST",
@@ -119,6 +134,13 @@
           "request": {
             "method": "POST",
             "url": "{{baseUrl}}/auth/logout"
+          }
+        },
+        {
+          "name": "Logout All Sessions",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout-all"
           }
         }
       ]
@@ -194,10 +216,22 @@
               "query": [
                 { "key": "page", "value": "1" },
                 { "key": "limit", "value": "10" },
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "category", "value": "Food & Dining", "disabled": true },
+                { "key": "paidById", "value": "{{member1Id}}", "disabled": true },
+                { "key": "startDate", "value": "2026-01-01", "disabled": true },
+                { "key": "endDate", "value": "2026-12-31", "disabled": true },
                 { "key": "sortBy", "value": "expenseDate" },
                 { "key": "sortOrder", "value": "desc" }
               ]
             }
+          }
+        },
+        {
+          "name": "Get Expense By ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/expenses/{{expenseId}}"
           }
         },
         {

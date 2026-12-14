@@ -1,0 +1,14 @@
+node_modules
+dist
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+frontend
+tests
+postman
+.postman
+*.log
+Expense_Splitter_Full_Stack_Assignment.pdf
+README.md

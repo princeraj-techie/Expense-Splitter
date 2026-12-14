@@ -48,4 +48,7 @@ process.on('unhandledRejection', (error: Error) => {
 process.on('SIGTERM', () => void shutdown('SIGTERM', 0));
 process.on('SIGINT', () => void shutdown('SIGINT', 0));
 
-void bootstrap();
+bootstrap().catch((error: Error) => {
+  logger.error(`Failed to start server: ${error.message}`);
+  void shutdown('bootstrapError', 1);
+});

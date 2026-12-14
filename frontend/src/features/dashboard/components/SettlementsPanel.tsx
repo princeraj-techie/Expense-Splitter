@@ -13,7 +13,7 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded';
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded';
 import { formatCurrency, getInitials } from '@/lib/format';
-import { toaster } from '@/App';
+import { toaster } from '@/lib/toaster';
 import { SimplifiedSettlement } from '../types';
 
 interface SettlementsPanelProps {
@@ -25,8 +25,12 @@ export const SettlementsPanel = ({ settlements }: SettlementsPanelProps) => {
     const lines = settlements.map(
       (s) => `${s.fromMemberName} pays ${s.toMemberName}: ${formatCurrency(s.amount)}`,
     );
-    await navigator.clipboard.writeText(lines.join('\n'));
-    toaster.success('Copied', 'Simplified settlement plan copied to clipboard');
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      toaster.success('Copied', 'Simplified settlement plan copied to clipboard');
+    } catch {
+      toaster.error('Copy failed', 'Unable to access clipboard in this browser context');
+    }
   };
 
   return (

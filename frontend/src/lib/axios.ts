@@ -1,6 +1,6 @@
 import Axios, { InternalAxiosRequestConfig } from 'axios';
 import { API_URL } from '@/lib/config';
-import { toaster } from '@/App';
+import { toaster } from '@/lib/toaster';
 import storage from '@/lib/storage';
 import { queryClient, queryKeys } from '@/lib/react-query';
 

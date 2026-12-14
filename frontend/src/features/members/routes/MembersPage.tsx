@@ -42,7 +42,10 @@ export const MembersPage = () => {
   const [editingMember, setEditingMember] = React.useState<Member | null>(null);
   const [deleteTarget, setDeleteTarget] = React.useState<Member | null>(null);
 
-  const members = membersQuery.data?.members ?? [];
+  const members = React.useMemo(
+    () => membersQuery.data?.members ?? [],
+    [membersQuery.data?.members],
+  );
   const balancesMap = React.useMemo(() => {
     const map = new Map<string, { totalPaid: number; totalShare: number; netBalance: number; status: string }>();
     for (const b of dashboardQuery.data?.balances ?? []) {

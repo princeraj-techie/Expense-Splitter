@@ -16,7 +16,7 @@ import {
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { useRegister } from '@/lib/auth';
-import { toaster } from '@/App';
+import { toaster } from '@/lib/toaster';
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters'),

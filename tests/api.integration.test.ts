@@ -192,4 +192,22 @@ describe('Expense Splitter REST API Integration', () => {
       .set('Authorization', `Bearer ${tokenA}`);
     assert.equal(afterLogout.status, 401);
   });
+
+  it('serves Swagger UI at /docs and OpenAPI JSON spec at /docs.json', async () => {
+    const docsRes = await request(app).get('/docs/');
+    assert.equal(docsRes.status, 200);
+    assert.match(docsRes.text, /swagger-ui/i);
+
+    const specRes = await request(app).get('/docs.json');
+    assert.equal(specRes.status, 200);
+    assert.equal(specRes.body.openapi, '3.0.3');
+    assert.ok(specRes.body.paths['/v1/auth/login']);
+    assert.ok(specRes.body.paths['/v1/auth/logout-all']);
+    assert.ok(specRes.body.paths['/v1/members']);
+    assert.ok(specRes.body.paths['/v1/expenses']);
+    assert.ok(specRes.body.paths['/v1/expenses/{expenseId}']);
+    assert.ok(specRes.body.paths['/v1/dashboard']);
+    assert.ok(specRes.body.paths['/v1/balances']);
+    assert.ok(specRes.body.paths['/v1/settlements']);
+  });
 });

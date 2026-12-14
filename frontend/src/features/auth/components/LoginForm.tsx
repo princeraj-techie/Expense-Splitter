@@ -16,7 +16,7 @@ import {
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
 import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined';
 import { useLogin } from '@/lib/auth';
-import { toaster } from '@/App';
+import { toaster } from '@/lib/toaster';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),

@@ -1,19 +1,8 @@
 import * as React from 'react';
 import { createTheme, CssBaseline, ThemeProvider, PaletteMode } from '@mui/material';
-
-interface ThemeModeContextValue {
-  mode: PaletteMode;
-  toggleMode: () => void;
-}
-
-const ThemeModeContext = React.createContext<ThemeModeContextValue>({
-  mode: 'light',
-  toggleMode: () => {},
-});
+import { ThemeModeContext } from './themeContext';
 
 const THEME_STORAGE_KEY = 'splitflow_theme_mode';
-
-export const useThemeMode = () => React.useContext(ThemeModeContext);
 
 export const AppThemeProvider = ({ children }: { children: React.ReactNode }) => {
   const [mode, setMode] = React.useState<PaletteMode>(() => {

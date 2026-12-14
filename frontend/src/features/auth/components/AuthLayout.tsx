@@ -16,7 +16,7 @@ import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded';
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded';
 import DarkModeRoundedIcon from '@mui/icons-material/DarkModeRounded';
 import LightModeRoundedIcon from '@mui/icons-material/LightModeRounded';
-import { useThemeMode } from '@/lib/theme';
+import { useThemeMode } from '@/lib/themeContext';
 
 type AuthLayoutProps = {
   title: string;

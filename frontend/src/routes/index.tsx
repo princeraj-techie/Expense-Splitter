@@ -7,22 +7,6 @@ import { NotFound } from '@/components/NotFound';
 
 export const AppRoutes = () => {
   const user = useUser();
-
-  if (user.isLoading) {
-    return (
-      <Box
-        sx={{
-          minHeight: '100vh',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-        }}
-      >
-        <CircularProgress />
-      </Box>
-    );
-  }
-
   const isAuthenticated = !!user.data;
 
   const routes = isAuthenticated
@@ -53,6 +37,21 @@ export const AppRoutes = () => {
       element: <NotFound />,
     },
   ]);
+
+  if (user.isLoading) {
+    return (
+      <Box
+        sx={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <CircularProgress />
+      </Box>
+    );
+  }
 
   return <>{element}</>;
 };
