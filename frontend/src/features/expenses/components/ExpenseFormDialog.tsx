@@ -1,0 +1,384 @@
+import * as React from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
+import {
+  Alert,
+  Avatar,
+  Box,
+  Button,
+  Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  Divider,
+  FormControl,
+  FormHelperText,
+  Grid2,
+  InputAdornment,
+  InputLabel,
+  MenuItem,
+  Paper,
+  Select,
+  Stack,
+  TextField,
+  Typography,
+} from '@mui/material';
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded';
+import { formatCurrency, getInitials, previewEqualSplit } from '@/lib/format';
+import { useMembers } from '@/features/members';
+import { EXPENSE_CATEGORIES, Expense } from '../types';
+import { useCreateExpense, useUpdateExpense } from '../api/expensesApi';
+
+const expenseSchema = z.object({
+  title: z.string().trim().min(1, 'Title is required').max(200),
+  amount: z.coerce
+    .number({ invalid_type_error: 'Enter a valid amount' })
+    .positive('Amount must be greater than zero')
+    .max(999999999.99, 'Amount is too large'),
+  category: z.string().min(1, 'Category is required'),
+  expenseDate: z.string().min(1, 'Date is required'),
+  paidById: z.string().uuid('Please select who paid'),
+  participantIds: z.array(z.string().uuid()).min(1, 'Select at least one participant'),
+  notes: z.string().max(500).optional(),
+});
+
+type ExpenseFormValues = z.infer<typeof expenseSchema>;
+
+interface ExpenseFormDialogProps {
+  open: boolean;
+  onClose: () => void;
+  expense?: Expense | null;
+}
+
+export const ExpenseFormDialog = ({ open, onClose, expense }: ExpenseFormDialogProps) => {
+  const isEditing = !!expense;
+  const membersQuery = useMembers();
+  const members = membersQuery.data?.members ?? [];
+
+  const createExpense = useCreateExpense();
+  const updateExpense = useUpdateExpense();
+
+  const todayIso = new Date().toISOString().split('T')[0];
+
+  const {
+    register,
+    control,
+    handleSubmit,
+    watch,
+    setValue,
+    reset,
+    formState: { errors },
+  } = useForm<ExpenseFormValues>({
+    resolver: zodResolver(expenseSchema),
+    defaultValues: {
+      title: '',
+      amount: undefined as unknown as number,
+      category: EXPENSE_CATEGORIES[0],
+      expenseDate: todayIso,
+      paidById: '',
+      participantIds: [],
+      notes: '',
+    },
+  });
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    if (expense) {
+      reset({
+        title: expense.title,
+        amount: expense.amount,
+        category: expense.category,
+        expenseDate: expense.expenseDate,
+        paidById: expense.paidById,
+        participantIds: expense.participants.map((p) => p.memberId),
+        notes: expense.notes ?? '',
+      });
+    } else {
+      reset({
+        title: '',
+        amount: undefined as unknown as number,
+        category: EXPENSE_CATEGORIES[0],
+        expenseDate: todayIso,
+        paidById: members[0]?.id ?? '',
+        participantIds: members.map((m) => m.id),
+        notes: '',
+      });
+    }
+  }, [open, expense, members, reset, todayIso]);
+
+  const watchedAmount = Number(watch('amount') || 0);
+  const watchedParticipantIds = watch('participantIds') ?? [];
+
+  const splitPreview = React.useMemo(
+    () => previewEqualSplit(watchedAmount, watchedParticipantIds),
+    [watchedAmount, watchedParticipantIds],
+  );
+
+  const toggleParticipant = (memberId: string) => {
+    const exists = watchedParticipantIds.includes(memberId);
+    const next = exists
+      ? watchedParticipantIds.filter((id) => id !== memberId)
+      : [...watchedParticipantIds, memberId];
+    setValue('participantIds', next, { shouldValidate: true });
+  };
+
+  const selectAllParticipants = () => {
+    setValue(
+      'participantIds',
+      members.map((m) => m.id),
+      { shouldValidate: true },
+    );
+  };
+
+  const clearParticipants = () => {
+    setValue('participantIds', [], { shouldValidate: true });
+  };
+
+  const isPending = createExpense.isPending || updateExpense.isPending;
+
+  const onSubmit = (values: ExpenseFormValues) => {
+    const payload = {
+      title: values.title.trim(),
+      amount: Number(values.amount.toFixed(2)),
+      category: values.category,
+      expenseDate: values.expenseDate,
+      paidById: values.paidById,
+      participantIds: values.participantIds,
+      notes: values.notes?.trim() ? values.notes.trim() : null,
+    };
+
+    if (isEditing && expense) {
+      updateExpense.mutate(
+        { expenseId: expense.id, data: payload },
+        { onSuccess: () => onClose() },
+      );
+    } else {
+      createExpense.mutate(payload, { onSuccess: () => onClose() });
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
+      <form onSubmit={handleSubmit(onSubmit)} noValidate>
+        <DialogTitle sx={{ pb: 1 }}>
+          {isEditing ? 'Edit Expense' : 'Record New Expense'}
+        </DialogTitle>
+        <DialogContent>
+          {members.length === 0 ? (
+            <Alert severity="warning" sx={{ mt: 1 }}>
+              Please add at least one member before recording an expense.
+            </Alert>
+          ) : (
+            <Stack spacing={2.25} sx={{ mt: 1 }}>
+              <TextField
+                label="Expense Title"
+                fullWidth
+                autoFocus
+                placeholder="e.g. Goa Trip Dinner"
+                error={!!errors.title}
+                helperText={errors.title?.message}
+                {...register('title')}
+              />
+
+              <Grid2 container spacing={2}>
+                <Grid2 size={{ xs: 12, sm: 6 }}>
+                  <TextField
+                    label="Amount"
+                    type="number"
+                    fullWidth
+                    placeholder="0.00"
+                    error={!!errors.amount}
+                    helperText={errors.amount?.message}
+                    {...register('amount')}
+                    slotProps={{
+                      input: {
+                        startAdornment: <InputAdornment position="start">₹</InputAdornment>,
+                      },
+                      htmlInput: { step: '0.01', min: '0.01' },
+                    }}
+                  />
+                </Grid2>
+                <Grid2 size={{ xs: 12, sm: 6 }}>
+                  <TextField
+                    label="Expense Date"
+                    type="date"
+                    fullWidth
+                    error={!!errors.expenseDate}
+                    helperText={errors.expenseDate?.message}
+                    {...register('expenseDate')}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
+                </Grid2>
+              </Grid2>
+
+              <Grid2 container spacing={2}>
+                <Grid2 size={{ xs: 12, sm: 6 }}>
+                  <Controller
+                    name="category"
+                    control={control}
+                    render={({ field }) => (
+                      <FormControl fullWidth error={!!errors.category}>
+                        <InputLabel>Category</InputLabel>
+                        <Select {...field} label="Category">
+                          {EXPENSE_CATEGORIES.map((cat) => (
+                            <MenuItem key={cat} value={cat}>
+                              {cat}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        {errors.category && (
+                          <FormHelperText>{errors.category.message}</FormHelperText>
+                        )}
+                      </FormControl>
+                    )}
+                  />
+                </Grid2>
+
+                <Grid2 size={{ xs: 12, sm: 6 }}>
+                  <Controller
+                    name="paidById"
+                    control={control}
+                    render={({ field }) => (
+                      <FormControl fullWidth error={!!errors.paidById}>
+                        <InputLabel>Paid By</InputLabel>
+                        <Select {...field} label="Paid By">
+                          {members.map((m) => (
+                            <MenuItem key={m.id} value={m.id}>
+                              <Stack direction="row" spacing={1.25} alignItems="center">
+                                <Avatar
+                                  sx={{
+                                    width: 24,
+                                    height: 24,
+                                    bgcolor: m.avatarColor,
+                                    fontSize: '0.7rem',
+                                  }}
+                                >
+                                  {getInitials(m.name)}
+                                </Avatar>
+                                <span>{m.name}</span>
+                              </Stack>
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        {errors.paidById && (
+                          <FormHelperText>{errors.paidById.message}</FormHelperText>
+                        )}
+                      </FormControl>
+                    )}
+                  />
+                </Grid2>
+              </Grid2>
+
+              <Box>
+                <Stack
+                  direction="row"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  sx={{ mb: 1 }}
+                >
+                  <Typography variant="subtitle2" fontWeight={700}>
+                    Split Among ({watchedParticipantIds.length}/{members.length})
+                  </Typography>
+                  <Stack direction="row" spacing={1}>
+                    <Button size="small" onClick={selectAllParticipants}>
+                      Select All
+                    </Button>
+                    <Button size="small" color="inherit" onClick={clearParticipants}>
+                      Clear
+                    </Button>
+                  </Stack>
+                </Stack>
+
+                <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+                  {members.map((member) => {
+                    const selected = watchedParticipantIds.includes(member.id);
+                    return (
+                      <Chip
+                        key={member.id}
+                        clickable
+                        onClick={() => toggleParticipant(member.id)}
+                        avatar={
+                          <Avatar sx={{ bgcolor: `${member.avatarColor} !important`, color: '#fff !important' }}>
+                            {getInitials(member.name)}
+                          </Avatar>
+                        }
+                        label={member.name}
+                        icon={selected ? <CheckCircleRoundedIcon /> : undefined}
+                        color={selected ? 'primary' : 'default'}
+                        variant={selected ? 'filled' : 'outlined'}
+                      />
+                    );
+                  })}
+                </Stack>
+                {errors.participantIds && (
+                  <FormHelperText error sx={{ mt: 0.75 }}>
+                    {errors.participantIds.message}
+                  </FormHelperText>
+                )}
+              </Box>
+
+              {watchedAmount > 0 && watchedParticipantIds.length > 0 && (
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    p: 2,
+                    borderRadius: 3,
+                    bgcolor: 'action.hover',
+                  }}
+                >
+                  <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+                    <Typography variant="caption" fontWeight={700} color="primary.main">
+                      LIVE EQUAL SPLIT PREVIEW
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" className="tabular-nums">
+                      Total: {formatCurrency(watchedAmount)}
+                    </Typography>
+                  </Stack>
+                  <Divider sx={{ mb: 1.25 }} />
+                  <Stack spacing={0.75}>
+                    {watchedParticipantIds.map((pid) => {
+                      const member = members.find((m) => m.id === pid);
+                      const share = splitPreview.get(pid) ?? 0;
+                      return (
+                        <Stack key={pid} direction="row" justifyContent="space-between">
+                          <Typography variant="body2">{member?.name}</Typography>
+                          <Typography variant="body2" fontWeight={700} className="tabular-nums">
+                            {formatCurrency(share)}
+                          </Typography>
+                        </Stack>
+                      );
+                    })}
+                  </Stack>
+                </Paper>
+              )}
+
+              <TextField
+                label="Notes (Optional)"
+                fullWidth
+                multiline
+                minRows={2}
+                placeholder="Any extra context (split details, receipt note...)"
+                {...register('notes')}
+              />
+            </Stack>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
+          <Button onClick={onClose} color="inherit" disabled={isPending}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={isPending || members.length === 0}
+          >
+            {isPending ? 'Saving...' : isEditing ? 'Update Expense' : 'Add Expense'}
+          </Button>
+        </DialogActions>
+      </form>
+    </Dialog>
+  );
+};

@@ -1,0 +1,15 @@
+model ExpenseMember {
+  id          String   @id @default(uuid()) @db.Uuid
+  expenseId   String   @map("expense_id") @db.Uuid
+  memberId    String   @map("member_id") @db.Uuid
+  shareAmount Decimal  @map("share_amount") @db.Decimal(12, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  member  Member  @relation(fields: [memberId], references: [id], onDelete: Restrict)
+
+  @@unique([expenseId, memberId])
+  @@index([memberId])
+  @@index([expenseId])
+  @@map("expense_members")
+}

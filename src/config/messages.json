@@ -1,0 +1,43 @@
+{
+  "auth": {
+    "LOGIN_SUCCESS": "Welcome back",
+    "TOKEN_REFRESHED": "Token refreshed successfully",
+    "REGISTER_SUCCESS": "Account created successfully",
+    "NOT_REGISTERED": "Invalid email or password",
+    "USER_NOT_FOUND": "Account not found",
+    "LOGOUT_SUCCESS": "You have been signed out",
+    "LOGOUT_ALL_SUCCESS": "Signed out from all sessions",
+    "INVALID_CREDENTIALS": "Invalid email or password",
+    "SESSION_EXPIRED": "Your session has expired. Please sign in again.",
+    "ACCOUNT_INACTIVE": "Your account is inactive"
+  },
+  "user": {
+    "NOT_FOUND": "User not found",
+    "EMAIL_TAKEN": "An account with this email already exists"
+  },
+  "member": {
+    "CREATED": "Member added successfully",
+    "UPDATED": "Member updated successfully",
+    "DELETED": "Member deleted successfully",
+    "NOT_FOUND": "Member not found",
+    "NAME_TAKEN": "A member with this name already exists in your group",
+    "LINKED_TO_EXPENSE": "Cannot delete this member because they are linked to one or more expenses"
+  },
+  "expense": {
+    "CREATED": "Expense added and balances recalculated",
+    "UPDATED": "Expense updated and balances recalculated",
+    "DELETED": "Expense deleted and balances recalculated",
+    "NOT_FOUND": "Expense not found",
+    "INVALID_PAYER": "Selected payer does not exist in your members",
+    "INVALID_PARTICIPANTS": "One or more selected participants do not exist in your members",
+    "DUPLICATE_PARTICIPANTS": "Participants list must contain unique members",
+    "MIN_PARTICIPANTS": "At least one participant must be selected",
+    "INVALID_AMOUNT": "Amount must be greater than zero",
+    "INVALID_DATE": "Please provide a valid expense date"
+  },
+  "general": {
+    "AUTHENTICATE": "Please authenticate",
+    "FORBIDDEN": "You do not have permission to access this resource",
+    "NOT_FOUND": "Resource not found"
+  }
+}

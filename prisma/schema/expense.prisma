@@ -1,0 +1,21 @@
+model Expense {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  title       String   @db.VarChar(200)
+  amount      Decimal  @db.Decimal(12, 2)
+  category    String   @db.VarChar(60)
+  expenseDate DateTime @map("expense_date") @db.Date
+  paidById    String   @map("paid_by") @db.Uuid
+  notes       String?  @db.VarChar(500)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paidBy       Member          @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: Restrict)
+  participants ExpenseMember[]
+
+  @@index([userId, expenseDate(sort: Desc)])
+  @@index([userId, category])
+  @@index([paidById])
+  @@map("expenses")
+}

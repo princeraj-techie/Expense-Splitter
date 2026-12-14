@@ -1,0 +1,17 @@
+model Member {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  name        String   @db.VarChar(120)
+  email       String?  @db.VarChar(255)
+  avatarColor String   @default("#4F46E5") @map("avatar_color") @db.VarChar(16)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paidExpenses  Expense[]       @relation("ExpensePayer")
+  expenseShares ExpenseMember[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("members")
+}
