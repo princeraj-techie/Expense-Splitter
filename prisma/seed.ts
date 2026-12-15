@@ -514,7 +514,8 @@ async function seedScenario(scenario: SeedUserScenario, passwordHash: string) {
   });
 
   // Idempotent reset for this seeded user's expenses & members
-  await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(
+    async (tx) => {
     await tx.expense.deleteMany({ where: { userId: user.id } });
     await tx.member.deleteMany({ where: { userId: user.id } });
 
@@ -621,7 +622,9 @@ async function seedScenario(scenario: SeedUserScenario, passwordHash: string) {
     console.log(
       `[SEED] ${scenario.email} (${scenario.members.length} members, ${scenario.expenses.length} expenses, ${settlements.length} settlements) -> ${scenario.scenarioLabel}`,
     );
-  });
+    },
+    { maxWait: 20000, timeout: 60000 },
+  );
 }
 
 async function main() {

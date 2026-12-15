@@ -6,8 +6,25 @@ import redisClient, { connectRedis } from './config/redis';
 
 let server: ReturnType<typeof app.listen> | undefined;
 
+async function connectDatabaseWithRetry(maxAttempts = 3) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      await prisma.$connect();
+      return;
+    } catch (error) {
+      if (attempt === maxAttempts) {
+        throw error;
+      }
+      logger.warn(
+        `PostgreSQL connection attempt ${attempt}/${maxAttempts} failed (${(error as Error).message}). Retrying...`,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+}
+
 async function bootstrap() {
-  await prisma.$connect();
+  await connectDatabaseWithRetry();
   logger.info('Connected to PostgreSQL via Prisma');
 
   void connectRedis();
